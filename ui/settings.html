@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <title>Falai</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <h1>Falai</h1>
+    <p id="status" class="status"></p>
+  </header>
+
+  <section>
+    <h2>Permissões</h2>
+    <div class="group">
+      <div class="item" id="accessibility-row">
+        <div>
+          <div class="title">Acessibilidade</div>
+          <div class="detail">Para ouvir a tecla em qualquer app e colar o texto.</div>
+        </div>
+        <span id="accessibility"></span>
+      </div>
+      <div class="item">
+        <div>
+          <div class="title">Microfone</div>
+          <div class="detail">O sistema pede na primeira gravação.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ditado</h2>
+    <div class="group">
+      <label class="item">
+        <span class="title">Tecla</span>
+        <select id="trigger">
+          <option value="rightOption">⌥ Option direito</option>
+          <option value="rightCommand">⌘ Command direito</option>
+          <option value="rightControl">⌃ Control direito</option>
+          <option value="function">fn / 🌐</option>
+        </select>
+      </label>
+      <label class="item">
+        <span class="title">Língua</span>
+        <select id="language"></select>
+      </label>
+      <label class="item">
+        <span class="title">Prévia ao vivo do texto</span>
+        <input type="checkbox" id="preview" class="switch">
+      </label>
+      <label class="item">
+        <span class="title">Sons de início e fim</span>
+        <input type="checkbox" id="sounds" class="switch">
+      </label>
+    </div>
+    <p class="hint">
+      Segure a tecla e fale; solte para colar. Um toque rápido grava sem segurar, e outro toque
+      encerra. Esc cancela. No Nemotron, "Detectar automaticamente" é o que mantém a pontuação em português.
+    </p>
+  </section>
+
+  <section>
+    <h2>Modelos locais</h2>
+    <div class="group" id="models"></div>
+    <p class="error" id="download-error" hidden></p>
+    <p class="hint">Tudo roda no seu computador. O áudio nunca sai da máquina.</p>
+  </section>
+
+  <script src="settings.js"></script>
+</body>
+</html>
