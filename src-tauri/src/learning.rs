@@ -89,7 +89,7 @@ fn observe(shared: &Shared, pasted: &str, generation: u64) -> Option<String> {
 }
 
 /// Ensina a prévia ao vivo com o texto final: onde o Whisper escreveu um termo do
-/// vocabulário e o modelo ao vivo escreveu outra coisa ("broker f" -> "BrokerFy"), a
+/// vocabulário e o modelo ao vivo escreveu outra coisa ("supa b" -> "Supabase"), a
 /// troca é contada e, repetida, entra no vocabulário e passa a valer na prévia. Só
 /// pontos com termo do vocabulário: no resto o Whisper não é gabarito.
 pub fn learn_from_live(shared: &Shared, live: &str, final_text: &str, glossary: &[&str]) {

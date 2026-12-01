@@ -242,26 +242,26 @@ mod tests {
             vec![("Work3".into(), "worktree".into())]
         );
         assert_eq!(
-            pairs("abre o broker fy no navegador", "abre o BrokerFy no navegador"),
-            vec![("broker fy".into(), "BrokerFy".into())]
+            pairs("abre o supa base no navegador", "abre o Supabase no navegador"),
+            vec![("supa base".into(), "Supabase".into())]
         );
         assert_eq!(pairs("o vilão é o all for one", "o vilão é o All for One"), vec![("all for one".into(), "All for One".into())]);
         // Correções longe uma da outra continuam separadas.
         assert_eq!(
-            pairs("abri o github e o broker fy hoje", "abri o GitHub e o BrokerFy hoje"),
-            vec![("github".into(), "GitHub".into()), ("broker fy".into(), "BrokerFy".into())]
+            pairs("abri o github e o supa base hoje", "abri o GitHub e o Supabase hoje"),
+            vec![("github".into(), "GitHub".into()), ("supa base".into(), "Supabase".into())]
         );
     }
 
     #[test]
     fn learns_live_model_errors_from_final_text() {
         // Prévia do Nemotron contra o texto final do Whisper (já com o vocabulário).
-        let live = "Amanhã eu vou abrir o broker f e revisar o código no GitHub";
-        let final_text = "Amanhã eu vou abrir o BrokerFy e revisar o código no GitHub.";
+        let live = "Amanhã eu vou abrir o supa b e revisar o código no GitHub";
+        let final_text = "Amanhã eu vou abrir o Supabase e revisar o código no GitHub.";
         let found = corrections(live, final_text);
-        assert_eq!(found, vec![Correction { from: "broker f".into(), to: "BrokerFy".into() }]);
-        assert_eq!(learn_into("BrokerFy", &found[0], 1), None);
-        assert_eq!(learn_into("BrokerFy", &found[0], 2).as_deref(), Some("BrokerFy\nbroker f => BrokerFy"));
+        assert_eq!(found, vec![Correction { from: "supa b".into(), to: "Supabase".into() }]);
+        assert_eq!(learn_into("Supabase", &found[0], 1), None);
+        assert_eq!(learn_into("Supabase", &found[0], 2).as_deref(), Some("Supabase\nsupa b => Supabase"));
     }
 
     #[test]
@@ -283,7 +283,7 @@ mod tests {
     #[test]
     fn term_and_replace_rules() {
         assert!(looks_like_term("GitHub"));
-        assert!(looks_like_term("BrokerFy"));
+        assert!(looks_like_term("Supabase"));
         assert!(looks_like_term("M3"));
         assert!(looks_like_term("Laravel"));
         assert!(!looks_like_term("então"));
@@ -297,15 +297,15 @@ mod tests {
     fn learns_into_vocabulary() {
         let fix = |from: &str, to: &str| Correction { from: from.into(), to: to.into() };
         // Primeira vez: o termo entra (sem troca forçada).
-        assert_eq!(learn_into("Rust", &fix("broker fy", "BrokerFy"), 1).as_deref(), Some("Rust\nBrokerFy"));
+        assert_eq!(learn_into("Rust", &fix("supa base", "Supabase"), 1).as_deref(), Some("Rust\nSupabase"));
         // Termo que já está lá e ainda não repetiu: nada muda.
-        assert_eq!(learn_into("Rust\nBrokerFy", &fix("broker fy", "BrokerFy"), 1), None);
+        assert_eq!(learn_into("Rust\nSupabase", &fix("supa base", "Supabase"), 1), None);
         // Na segunda vez vira troca.
         assert_eq!(
-            learn_into("Rust\nBrokerFy", &fix("broker fy", "BrokerFy"), 2).as_deref(),
-            Some("Rust\nBrokerFy\nbroker fy => BrokerFy")
+            learn_into("Rust\nSupabase", &fix("supa base", "Supabase"), 2).as_deref(),
+            Some("Rust\nSupabase\nsupa base => Supabase")
         );
-        assert_eq!(learn_into("broker fy => BrokerFy", &fix("Broker Fy", "BrokerFy"), 3), None);
+        assert_eq!(learn_into("supa base => Supabase", &fix("Supa Base", "Supabase"), 3), None);
         // Palavra comum minúscula: nem termo, nem troca.
         assert_eq!(learn_into("", &fix("mutto", "muito"), 5), Some("mutto => muito".into()));
         assert_eq!(learn_into("", &fix("de", "do"), 5), None);
