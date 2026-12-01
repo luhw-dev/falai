@@ -373,6 +373,15 @@ pub fn run() {
     app.run(|app, event| match event {
         // Fechar os Ajustes não encerra o app: ele vive na bandeja.
         RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        // O whisper.cpp e o llama.cpp trazem cada um sua cópia da ggml; os destrutores
+        // estáticos da GPU delas abortam ao sair ("rsets->data count == 0") e o macOS
+        // mostra o aviso de crash. Tudo já foi salvo a essa altura, então sai sem eles.
+        RunEvent::Exit => {
+            unsafe extern "C" {
+                fn _exit(code: i32) -> !;
+            }
+            unsafe { _exit(0) }
+        }
         // Abrir o app de novo (Finder, Spotlight) com ele rodando mostra os Ajustes.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => windows::show_settings(app),

@@ -195,7 +195,10 @@ impl Session<'_> {
             }
             SessionKind::Offline { engine, prompt, audio, next_preview } => {
                 audio.extend_from_slice(samples);
-                if !preview || Instant::now() < *next_preview {
+                // Cada chamada do Whisper custa ~0,9 s fixos (o encoder processa sempre 30 s);
+                // com prévia ele rodaria várias vezes e o texto final esperaria a prévia em
+                // andamento. Sem prévia, roda uma vez só, quando a pessoa solta a tecla.
+                if !preview || matches!(engine, Engine::WhisperGpu(_)) || Instant::now() < *next_preview {
                     return None;
                 }
                 // O áudio cresce e cada prévia fica mais cara; esperar 1,5× o custo da

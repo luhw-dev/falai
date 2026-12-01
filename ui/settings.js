@@ -134,7 +134,8 @@ function renderModels() {
         .filter((m) => m.id !== settings.model)
         .map((m) => [m.id, m.downloaded ? m.name : `${m.name} (baixe na lista acima)`]),
     ],
-    settings.finalModel,
+    // O modelo ao vivo não aparece na lista; escolhido nos dois papéis, vale "mesmo modelo".
+    settings.finalModel === settings.model ? null : settings.finalModel,
   );
 
   $("download-error").hidden = !state.downloadError;
