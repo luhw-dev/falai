@@ -73,22 +73,56 @@ fn position_overlay(app: &AppHandle, window: &WebviewWindow) {
 }
 
 pub fn show_settings(app: &AppHandle) {
+    // Com os Ajustes abertos o Falai vira um app comum (Dock e ⌘Tab); fechados, volta a
+    // viver só na barra de menus.
+    set_regular(app, true);
     if let Some(window) = app.get_webview_window(SETTINGS) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         return;
     }
-    let built = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
-        .title("Falai")
-        .inner_size(560.0, 760.0)
-        .min_inner_size(480.0, 500.0)
-        .center()
-        .build();
-    match built {
+    let builder = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
+        .title("Ajustes do Falai")
+        .inner_size(760.0, 580.0)
+        .min_inner_size(640.0, 460.0)
+        .center();
+    // Barra de título embutida sobre a barra lateral translúcida, como nos Ajustes do Sistema.
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(tauri::LogicalPosition::new(18.0, 22.0))
+        .transparent(true)
+        .effects(
+            tauri::window::EffectsBuilder::new()
+                .effect(tauri::window::Effect::Sidebar)
+                .state(tauri::window::EffectState::FollowsWindowActiveState)
+                .build(),
+        );
+    match builder.build() {
         Ok(window) => {
+            let handle = app.clone();
+            window.on_window_event(move |event| {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    set_regular(&handle, false);
+                }
+            });
             let _ = window.set_focus();
         }
         Err(error) => log::error!("não consegui abrir os Ajustes: {error}"),
     }
+}
+
+fn set_regular(app: &AppHandle, regular: bool) {
+    #[cfg(target_os = "macos")]
+    {
+        let policy = if regular { tauri::ActivationPolicy::Regular } else { tauri::ActivationPolicy::Accessory };
+        let _ = app.set_activation_policy(policy);
+        if regular {
+            let _ = app.show();
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, regular);
 }

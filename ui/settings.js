@@ -10,6 +10,13 @@ const TRIGGERS = [
   ["rightControl", "⌃ Control direito"],
   ["function", "fn / 🌐"],
 ];
+/** Como a tecla aparece desenhada na barra lateral. */
+const KEYCAP = {
+  rightOption: "⌥ direito",
+  rightCommand: "⌘ direito",
+  rightControl: "⌃ direito",
+  function: "fn",
+};
 const MODES = [
   ["default", "Normal"],
   ["chat", "Mensagens"],
@@ -45,25 +52,42 @@ function editing(node) {
 for (const button of $("tabs").children) {
   button.onclick = () => {
     for (const b of $("tabs").children) b.classList.toggle("active", b === button);
-    for (const tab of document.querySelectorAll(".tab")) tab.classList.toggle("active", tab.id === button.dataset.tab);
+    for (const tab of document.querySelectorAll(".tab")) {
+      const active = tab.id === button.dataset.tab;
+      tab.classList.toggle("active", active);
+      if (active) {
+        $("page-title").textContent = tab.dataset.title;
+        tab.scrollTop = 0;
+      }
+    }
+    document.querySelector(".content").classList.remove("scrolled");
     if (button.dataset.tab === "history") loadHistory();
   };
 }
 
+// Linha sob o título só quando o conteúdo rolou, como nas janelas do sistema.
+for (const tab of document.querySelectorAll(".tab")) {
+  tab.addEventListener("scroll", () => document.querySelector(".content").classList.toggle("scrolled", tab.scrollTop > 0));
+}
+
 // --- Estado -------------------------------------------------------------
 
-function statusText({ status, models }) {
+function renderStatus({ status, models, settings }) {
   const loaded = models.find((m) => m.id === status.loadedModel);
-  switch (status.phase) {
-    case "recording": return "Gravando…";
-    case "transcribing": return "Transcrevendo…";
-    case "revising": return "Revisando…";
-    case "loading": return "Carregando modelos…";
-    case "error": return status.message;
-    default:
-      if (!loaded) return "Nenhum modelo pronto: baixe um na aba Modelos.";
-      return status.standby ? `Em espera · ${loaded.name} (carrega no próximo ditado)` : `Pronto · ${loaded.name}`;
-  }
+  const [kind, text] = {
+    recording: ["recording", "Gravando"],
+    transcribing: ["busy", "Transcrevendo"],
+    revising: ["busy", "Revisando"],
+    loading: ["busy", "Carregando modelos"],
+    error: ["error", status.message],
+  }[status.phase] ?? (loaded ? [status.standby ? "idle" : "ready", status.standby ? "Em espera" : "Pronto"] : ["idle", "Sem modelo"]);
+
+  $("state-dot").className = `dot ${kind}`;
+  $("state-text").textContent = text;
+  $("state-model").textContent = loaded
+    ? status.standby ? `${loaded.name} (carrega no próximo ditado)` : loaded.name
+    : "Baixe um modelo em Modelos.";
+  $("state-key").textContent = KEYCAP[settings.trigger] ?? settings.trigger;
 }
 
 function sizeText(mb) {
@@ -77,13 +101,14 @@ function modelRow(model, selectedId, onSelect) {
   if (model.progress != null) {
     actions.append(
       el("progress", { max: 1, value: model.progress }),
-      el("button", { className: "secondary", textContent: "Cancelar", onclick: () => invoke("cancel_download", { id: model.id }) }),
+      el("button", { className: "text-button", textContent: "Cancelar", onclick: (e) => { e.stopPropagation(); invoke("cancel_download", { id: model.id }); } }),
     );
   } else if (!model.downloaded) {
     actions.append(
       el("button", {
-        textContent: "Baixar",
-        onclick: async () => {
+        textContent: `Baixar (${sizeText(model.sizeMb)})`,
+        onclick: async (e) => {
+          e.stopPropagation();
           await invoke("download_model", { id: model.id });
           await onSelect();
         },
@@ -91,12 +116,15 @@ function modelRow(model, selectedId, onSelect) {
     );
   } else {
     const inUse = state.status.loadedModel === model.id;
-    const label = selected ? (inUse || model.engine === "llm" ? "Escolhido" : "Carregando…") : "Baixado";
+    if (selected) {
+      const ready = inUse || model.engine === "llm";
+      actions.append(el("span", { className: `status-text${ready ? " on" : ""}`, textContent: ready ? "Em uso" : "Carregando…" }));
+    }
     actions.append(
-      el("span", { className: selected ? "granted" : "detail", textContent: label }),
       el("button", {
-        className: "link",
+        className: "text-button danger",
         textContent: "Apagar",
+        title: `Apagar ${model.name} do disco`,
         onclick: (event) => {
           event.stopPropagation();
           invoke("delete_model", { id: model.id });
@@ -105,16 +133,21 @@ function modelRow(model, selectedId, onSelect) {
     );
   }
 
-  const row = el("div", { className: `item model${selected ? " selected" : ""}${model.downloaded ? " downloaded" : ""}` }, [
+  const choosable = model.downloaded && !selected;
+  const row = el("div", { className: `row model${selected ? " selected" : ""}${model.downloaded ? " downloaded" : ""}${choosable ? " choosable" : ""}` }, [
     el("span", { className: "pick" }),
     el("div", { className: "info" }, [
-      el("div", { className: "title" }, [model.name, el("span", { className: "tag", textContent: ENGINE_TAG[model.engine] })]),
+      el("div", { className: "title", textContent: model.name }),
       el("div", { className: "detail", textContent: model.summary }),
-      el("div", { className: "meta", textContent: sizeText(model.sizeMb) }),
+      model.downloaded ? el("div", { className: "meta", textContent: sizeText(model.sizeMb) }) : "",
     ]),
     actions,
   ]);
-  if (model.downloaded && !selected) row.onclick = onSelect;
+  if (choosable) {
+    row.onclick = onSelect;
+    row.tabIndex = 0;
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); } };
+  }
   return row;
 }
 
@@ -152,8 +185,8 @@ function renderRules() {
       const select = el("select");
       options(select, MODES, rule.mode);
       select.onchange = () => updateRule(index, { mode: select.value });
-      const remove = el("button", { className: "link", textContent: "Remover", onclick: () => removeRule(index) });
-      return el("div", { className: "item rule" }, [input, select, remove]);
+      const remove = el("button", { className: "text-button danger", textContent: "Remover", onclick: () => removeRule(index) });
+      return el("div", { className: "row rule" }, [input, select, remove]);
     }),
   );
 }
@@ -174,13 +207,13 @@ $("add-rule").onclick = async () => {
 
 function render() {
   const { settings, accessibility, languages, microphones, platform, models } = state;
-  $("status").textContent = statusText(state);
+  renderStatus(state);
 
   $("permissions").hidden = platform !== "macos";
   $("accessibility").replaceChildren(
     accessibility
       ? el("span", { className: "granted", textContent: "✓ Concedida" })
-      : el("button", { textContent: "Permitir", onclick: () => invoke("request_accessibility") }),
+      : el("button", { textContent: "Permitir…", onclick: () => invoke("request_accessibility") }),
   );
 
   options($("trigger"), TRIGGERS, settings.trigger);
@@ -201,8 +234,8 @@ function render() {
   $("revise").disabled = !llmReady;
   $("edit-trigger").disabled = !llmReady;
   $("revise-detail").textContent = llmReady
-    ? 'Arruma pontuação, tira vícios de fala e autocorreções ("às duas, não, às três"). Adiciona ~1 s.'
-    : "Baixe um modelo na seção IA local da aba Modelos para ativar.";
+    ? "Arruma a pontuação e tira vícios de fala e autocorreções (“às duas, não, às três”). Leva cerca de 1 segundo a mais."
+    : "Para ligar, baixe um modelo em Modelos › IA local.";
   $("voice-commands").checked = settings.voiceCommands;
   $("learn").checked = settings.learn;
   if (!editing($("vocabulary"))) $("vocabulary").value = settings.vocabulary;
@@ -257,15 +290,15 @@ async function loadHistory() {
   $("history-list").hidden = entries.length === 0;
   $("history-list").replaceChildren(
     ...entries.map((entry) =>
-      el("div", { className: "item entry" }, [
+      el("div", { className: "row entry" }, [
         el("div", { className: "info" }, [
           el("div", { className: "text", textContent: entry.text }),
           el("div", { className: "meta", textContent: [formatDate(entry.createdAt), entry.app].filter(Boolean).join(" · ") }),
         ]),
         el("div", { className: "actions" }, [
-          el("button", { className: "secondary", textContent: "Copiar", onclick: () => invoke("copy_text", { text: entry.text }) }),
+          el("button", { className: "text-button", textContent: "Copiar", onclick: () => invoke("copy_text", { text: entry.text }) }),
           el("button", {
-            className: "link",
+            className: "text-button danger",
             textContent: "Apagar",
             onclick: async () => {
               await invoke("history_delete", { id: entry.id });
@@ -283,7 +316,23 @@ $("history-search").oninput = () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadHistory, 200);
 };
-$("history-clear").onclick = async () => {
+// Dois cliques: o primeiro pede confirmação no próprio botão (diálogos bloqueiam a janela).
+let clearTimer;
+$("history-clear").onclick = async (event) => {
+  const button = event.currentTarget;
+  if (!button.dataset.confirm) {
+    button.dataset.confirm = "1";
+    button.textContent = "Clique de novo para apagar tudo";
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(() => {
+      delete button.dataset.confirm;
+      button.textContent = "Apagar todo o histórico…";
+    }, 3000);
+    return;
+  }
+  clearTimeout(clearTimer);
+  delete button.dataset.confirm;
+  button.textContent = "Apagar todo o histórico…";
   await invoke("history_clear");
   loadHistory();
 };

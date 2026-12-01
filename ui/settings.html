@@ -2,188 +2,218 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <title>Falai</title>
+  <title>Ajustes do Falai</title>
   <link rel="stylesheet" href="settings.css">
 </head>
 <body>
-  <header>
-    <div>
-      <h1>Falai</h1>
-      <p id="status" class="status"></p>
+  <aside class="sidebar">
+    <div class="titlebar" data-tauri-drag-region></div>
+
+    <div class="identity" data-tauri-drag-region>
+      <div class="name">Falai</div>
+      <div class="state"><span class="dot" id="state-dot"></span><span id="state-text"></span></div>
+      <div class="model-name" id="state-model"></div>
+      <div class="how">Segure <kbd id="state-key"></kbd> para ditar</div>
     </div>
+
     <nav id="tabs">
-      <button data-tab="general" class="active">Geral</button>
-      <button data-tab="models">Modelos</button>
-      <button data-tab="text">Texto</button>
-      <button data-tab="history">Histórico</button>
+      <button data-tab="general" class="active">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>
+        Geral
+      </button>
+      <button data-tab="models">
+        <svg viewBox="0 0 16 16"><path d="M8 1.8 13.5 5 8 8.2 2.5 5z"/><path d="M2.5 8 8 11.2 13.5 8"/><path d="M2.5 11 8 14.2 13.5 11"/></svg>
+        Modelos
+      </button>
+      <button data-tab="text">
+        <svg viewBox="0 0 16 16"><path d="M2.5 12.5 5.5 3.5h1l3 9M3.6 9.5h4.8"/><path d="M13.5 12.5V9.3a1.8 1.8 0 0 0-3.4-.8M10 11.2a1.7 1.7 0 0 0 3.5 0"/></svg>
+        Texto
+      </button>
+      <button data-tab="history">
+        <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.4 1.6"/></svg>
+        Histórico
+      </button>
     </nav>
-  </header>
+  </aside>
 
-  <main id="general" class="tab active">
-    <section id="permissions">
-      <h2>Permissões</h2>
-      <div class="group">
-        <div class="item">
-          <div>
-            <div class="title">Acessibilidade</div>
-            <div class="detail">Para ouvir a tecla em qualquer app, ler a seleção e colar o texto.</div>
+  <div class="content">
+    <header class="titlebar" data-tauri-drag-region><h1 id="page-title" data-tauri-drag-region>Geral</h1></header>
+
+    <main id="general" class="tab active" data-title="Geral">
+      <section id="permissions">
+        <h2>Permissões</h2>
+        <div class="group">
+          <div class="row">
+            <div class="label">
+              <div class="title">Acessibilidade</div>
+              <div class="detail">Para ouvir a tecla em qualquer app, ler a seleção e colar o texto.</div>
+            </div>
+            <span id="accessibility"></span>
           </div>
-          <span id="accessibility"></span>
+          <div class="row">
+            <div class="label">
+              <div class="title">Microfone</div>
+              <div class="detail">O macOS pede na primeira gravação.</div>
+            </div>
+          </div>
         </div>
-        <div class="item">
-          <div>
+      </section>
+
+      <section>
+        <h2>Teclas</h2>
+        <div class="group">
+          <label class="row">
+            <div class="label">
+              <div class="title">Tecla de ditado</div>
+              <div class="detail">Segure e fale; solte para colar. Um toque rápido grava sem segurar, e outro toque encerra. Esc cancela.</div>
+            </div>
+            <select id="trigger"></select>
+          </label>
+          <label class="row">
+            <div class="label">
+              <div class="title">Tecla de edição por voz</div>
+              <div class="detail">Com texto selecionado, diga o que mudar. Sem seleção, peça um texto novo. Usa a IA local.</div>
+            </div>
+            <select id="edit-trigger"></select>
+          </label>
+        </div>
+      </section>
+
+      <section>
+        <h2>Gravação</h2>
+        <div class="group">
+          <label class="row">
             <div class="title">Microfone</div>
-            <div class="detail">O sistema pede na primeira gravação.</div>
-          </div>
+            <select id="microphone"></select>
+          </label>
+          <label class="row">
+            <div class="title">Língua</div>
+            <select id="language"></select>
+          </label>
+          <label class="row">
+            <div class="label">
+              <div class="title">Parar sozinho no silêncio</div>
+              <div class="detail">Só quando você grava com um toque rápido, sem segurar.</div>
+            </div>
+            <select id="auto-stop">
+              <option value="">Nunca</option>
+              <option value="3">Após 3 segundos</option>
+              <option value="5">Após 5 segundos</option>
+              <option value="8">Após 8 segundos</option>
+            </select>
+          </label>
+          <label class="row">
+            <div class="title">Mostrar o texto enquanto você fala</div>
+            <input type="checkbox" id="preview" switch>
+          </label>
+          <label class="row">
+            <div class="title">Sons de início e fim</div>
+            <input type="checkbox" id="sounds" switch>
+          </label>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section>
-      <h2>Ditado</h2>
-      <div class="group">
-        <label class="item">
-          <span class="title">Tecla de ditado</span>
-          <select id="trigger" class="trigger-select"></select>
-        </label>
-        <label class="item">
-          <div>
-            <div class="title">Tecla de edição por voz</div>
-            <div class="detail">Com texto selecionado: fale o que mudar. Sem seleção: peça um texto novo. Usa a IA local.</div>
-          </div>
-          <select id="edit-trigger" class="trigger-select"></select>
-        </label>
-        <label class="item">
-          <span class="title">Microfone</span>
-          <select id="microphone"></select>
-        </label>
-        <label class="item">
-          <span class="title">Língua</span>
-          <select id="language"></select>
-        </label>
-        <label class="item">
-          <div>
-            <div class="title">Parar sozinho no silêncio</div>
-            <div class="detail">Só no modo mãos livres (toque rápido na tecla).</div>
-          </div>
-          <select id="auto-stop">
-            <option value="">Desligado</option>
-            <option value="3">Após 3 s</option>
-            <option value="5">Após 5 s</option>
-            <option value="8">Após 8 s</option>
-          </select>
-        </label>
-        <label class="item">
-          <span class="title">Prévia ao vivo do texto</span>
-          <input type="checkbox" id="preview" class="switch">
-        </label>
-        <label class="item">
-          <span class="title">Sons de início e fim</span>
-          <input type="checkbox" id="sounds" class="switch">
-        </label>
-        <label class="item">
-          <span class="title">Abrir junto com o sistema</span>
-          <input type="checkbox" id="autostart" class="switch">
-        </label>
-      </div>
-      <p class="hint">
-        Segure a tecla e fale; solte para colar. Um toque rápido grava sem segurar, e outro toque encerra. Esc cancela.
-      </p>
-    </section>
-  </main>
+      <section>
+        <div class="group">
+          <label class="row">
+            <div class="title">Abrir o Falai ao iniciar o Mac</div>
+            <input type="checkbox" id="autostart" switch>
+          </label>
+        </div>
+      </section>
+    </main>
 
-  <main id="models" class="tab">
-    <section>
-      <h2>Transcrição ao vivo</h2>
-      <div class="group" id="speech-models"></div>
-      <p class="hint">O modelo que transcreve enquanto você fala e mostra a prévia.</p>
-    </section>
-    <section>
-      <h2>Texto final</h2>
-      <div class="group">
-        <label class="item">
-          <div>
-            <div class="title">Refazer a transcrição no fim com</div>
-            <div class="detail">O Whisper (GPU) corrige o que o modelo ao vivo erra e usa o seu vocabulário. Como modelo ao vivo ele não mostra prévia.</div>
-          </div>
-          <select id="final-model"></select>
-        </label>
-      </div>
-    </section>
-    <section>
-      <h2>IA local</h2>
-      <div class="group" id="llm-models"></div>
-      <p class="hint">Usada na revisão do texto e na edição por voz.</p>
-    </section>
-    <p class="error" id="download-error" hidden></p>
-    <p class="hint">Tudo roda no seu computador. O áudio e o texto nunca saem da máquina.</p>
-  </main>
+    <main id="models" class="tab" data-title="Modelos">
+      <section>
+        <h2>Transcrição ao vivo</h2>
+        <p class="lead">Transcreve enquanto você fala e mostra o texto na tela.</p>
+        <div class="group" id="speech-models"></div>
+      </section>
+      <section>
+        <h2>Texto final</h2>
+        <div class="group">
+          <label class="row">
+            <div class="label">
+              <div class="title">Refazer a transcrição no fim com</div>
+              <div class="detail">O Whisper (GPU) corrige o que o modelo ao vivo erra e usa o seu vocabulário. Como modelo ao vivo, ele não mostra o texto enquanto você fala.</div>
+            </div>
+            <select id="final-model"></select>
+          </label>
+        </div>
+      </section>
+      <section>
+        <h2>IA local</h2>
+        <p class="lead">Revisa o texto e faz a edição por voz.</p>
+        <div class="group" id="llm-models"></div>
+      </section>
+      <p class="error" id="download-error" hidden></p>
+      <p class="footnote">Tudo roda no seu Mac. O áudio e o texto nunca saem da máquina.</p>
+    </main>
 
-  <main id="text" class="tab">
-    <section>
-      <h2>Revisão</h2>
-      <div class="group">
-        <label class="item">
-          <div>
-            <div class="title">Revisar com IA</div>
-            <div class="detail" id="revise-detail">Arruma pontuação, tira vícios de fala e autocorreções ("às duas, não, às três"). Adiciona ~1 s.</div>
-          </div>
-          <input type="checkbox" id="revise" class="switch">
-        </label>
-        <label class="item">
-          <div>
-            <div class="title">Comandos de voz</div>
-            <div class="detail">"nova linha", "novo parágrafo", "ponto final", "ponto de interrogação", "ponto de exclamação".</div>
-          </div>
-          <input type="checkbox" id="voice-commands" class="switch">
-        </label>
-      </div>
-    </section>
+    <main id="text" class="tab" data-title="Texto">
+      <section>
+        <h2>Ajustes no texto</h2>
+        <div class="group">
+          <label class="row">
+            <div class="label">
+              <div class="title">Revisar com IA</div>
+              <div class="detail" id="revise-detail"></div>
+            </div>
+            <input type="checkbox" id="revise" switch>
+          </label>
+          <label class="row">
+            <div class="label">
+              <div class="title">Comandos de voz</div>
+              <div class="detail">“Nova linha”, “novo parágrafo”, “ponto final”, “ponto de interrogação” e “ponto de exclamação”.</div>
+            </div>
+            <input type="checkbox" id="voice-commands" switch>
+          </label>
+        </div>
+      </section>
 
-    <section>
-      <h2>Vocabulário</h2>
-      <div class="group">
-        <textarea id="vocabulary" rows="7" spellcheck="false" placeholder="Rust&#10;Tauri&#10;Irast => Rust&#10;filamente => Filament"></textarea>
-      </div>
-      <p class="hint">Um item por linha. Um termo sozinho fixa a grafia e ajuda o Whisper a ouvir certo; "errado => certo" troca o que o modelo costuma errar.</p>
-      <div class="group">
-        <label class="item">
-          <div>
-            <div class="title">Aprender com as minhas correções</div>
-            <div class="detail">Quando você corrige uma palavra no texto colado, o termo entra aqui. A troca "errado => certo" só entra se você corrigir a mesma coisa duas vezes.</div>
-          </div>
-          <input type="checkbox" id="learn" class="switch">
-        </label>
-      </div>
-    </section>
+      <section>
+        <h2>Vocabulário</h2>
+        <p class="lead">Um item por linha. Um termo sozinho fixa a grafia e ajuda o Whisper a ouvir certo; “errado =&gt; certo” troca o que o modelo costuma errar.</p>
+        <div class="group">
+          <textarea id="vocabulary" rows="8" spellcheck="false" placeholder="GitHub&#10;Laravel&#10;broker fy =&gt; BrokerFy"></textarea>
+          <label class="row">
+            <div class="label">
+              <div class="title">Aprender com as minhas correções</div>
+              <div class="detail">Quando você corrige uma palavra no texto colado, o termo entra aqui. A troca “errado =&gt; certo” só entra depois da mesma correção duas vezes.</div>
+            </div>
+            <input type="checkbox" id="learn" switch>
+          </label>
+        </div>
+      </section>
 
-    <section>
-      <h2>Estilo por app</h2>
-      <div class="group" id="app-rules"></div>
-      <p class="hint">
-        Pelo nome do app em uso. Mensagens: sem ponto final. Código: sem ponto final e sem maiúscula automática.
-        Formal: só muda com a revisão por IA ligada.
-      </p>
-      <button class="secondary" id="add-rule">Adicionar app</button>
-    </section>
-  </main>
+      <section>
+        <h2>Estilo por app</h2>
+        <p class="lead">Mensagens: sem ponto final. Código: sem ponto final e sem maiúscula no começo. Formal: muda só com a revisão por IA ligada.</p>
+        <div class="group" id="app-rules"></div>
+        <div class="under"><button id="add-rule">Adicionar app</button></div>
+      </section>
+    </main>
 
-  <main id="history" class="tab">
-    <section>
-      <div class="group">
-        <label class="item">
-          <span class="title">Guardar histórico</span>
-          <input type="checkbox" id="history-enabled" class="switch">
-        </label>
-      </div>
-    </section>
-    <section>
-      <input type="search" id="history-search" placeholder="Buscar no histórico">
-      <div class="group" id="history-list"></div>
-      <p class="hint" id="history-empty">Nada por aqui ainda.</p>
-      <button class="link" id="history-clear">Apagar todo o histórico</button>
-    </section>
-  </main>
+    <main id="history" class="tab" data-title="Histórico">
+      <section>
+        <div class="group">
+          <label class="row">
+            <div class="label">
+              <div class="title">Guardar o histórico</div>
+              <div class="detail">Fica só neste Mac.</div>
+            </div>
+            <input type="checkbox" id="history-enabled" switch>
+          </label>
+        </div>
+      </section>
+      <section>
+        <input type="search" id="history-search" placeholder="Buscar">
+        <div class="group" id="history-list"></div>
+        <p class="empty" id="history-empty">Nenhuma transcrição ainda. Segure a tecla de ditado e fale.</p>
+        <div class="under"><button class="destructive" id="history-clear">Apagar todo o histórico…</button></div>
+      </section>
+    </main>
+  </div>
 
   <script src="settings.js"></script>
 </body>
