@@ -13,9 +13,10 @@ let phase = "idle";
 let text = "";
 
 function render() {
-  card.className = `card ${phase}`;
+  // Revisando tem a mesma cara de transcrevendo (spinner e rótulo).
+  card.className = `card ${phase === "revising" ? "transcribing" : phase}`;
   // A prévia continua visível na transcrição final, para o texto não sumir e voltar colado.
-  const showPreview = text && (phase === "recording" || phase === "transcribing");
+  const showPreview = text && ["recording", "transcribing", "revising"].includes(phase);
   card.classList.toggle("compact", !showPreview);
   preview.textContent = showPreview ? text : "";
 }
@@ -23,6 +24,7 @@ function render() {
 listen("status", ({ payload }) => {
   phase = payload.phase;
   if (phase === "transcribing") label.textContent = "Transcrevendo…";
+  if (phase === "revising") label.textContent = "Revisando…";
   if (phase === "error") label.textContent = payload.message;
   if (phase === "idle") text = "";
   render();

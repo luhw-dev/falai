@@ -15,6 +15,9 @@ tauri-build = { version = "2", features = [] }
 anyhow = "1"
 arboard = "3"
 env_logger = "0.11"
+hound = "3.5"
+rusqlite = { version = "0.37", features = ["bundled"] }
+tauri-plugin-autostart = "2"
 falai-core = { path = "../crates/falai-core" }
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
@@ -24,3 +27,6 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-ap
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
 core-graphics = "0.25"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "NSPasteboard", "NSPasteboardItem"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSData"] }

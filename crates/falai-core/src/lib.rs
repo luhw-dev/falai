@@ -3,5 +3,9 @@
 
 pub mod audio;
 pub mod engine;
+pub mod learn;
+pub mod llm;
 pub mod models;
+pub mod postprocess;
 pub mod text;
+pub mod vad;

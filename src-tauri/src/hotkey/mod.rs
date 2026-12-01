@@ -32,14 +32,46 @@ pub enum HotkeyEvent {
     Cancel,
 }
 
+/// O que cada tecla gatilho faz.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Ditado normal: o texto é colado no cursor.
+    Dictate,
+    /// A fala é uma instrução aplicada ao texto selecionado (ou um pedido de texto novo).
+    Edit,
+}
+
+/// Teclas configuradas. A de edição é opcional e precisa ser diferente da de ditado.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bindings {
+    pub dictate: Trigger,
+    pub edit: Option<Trigger>,
+}
+
+impl Bindings {
+    pub fn action_for(&self, trigger: Trigger) -> Option<Action> {
+        if trigger == self.dictate {
+            Some(Action::Dictate)
+        } else if self.edit == Some(trigger) {
+            Some(Action::Edit)
+        } else {
+            None
+        }
+    }
+}
+
 /// O que a camada de plataforma reporta.
 #[derive(Clone, Copy, Debug)]
 pub enum RawKey {
-    /// A tecla gatilho mudou de estado.
-    Trigger { pressed: bool },
+    /// Uma tecla gatilho mudou de estado.
+    Trigger { trigger: Trigger, pressed: bool },
     Escape,
     /// Qualquer outra tecla apertada.
     Other,
+}
+
+impl Trigger {
+    pub const ALL: [Trigger; 4] = [Trigger::RightOption, Trigger::RightCommand, Trigger::RightControl, Trigger::Function];
 }
 
 const HOLD_THRESHOLD: Duration = Duration::from_millis(350);
@@ -56,7 +88,7 @@ struct Machine {
 impl Machine {
     fn handle(&mut self, key: RawKey) -> Option<HotkeyEvent> {
         match key {
-            RawKey::Trigger { pressed: true } if !self.is_down => {
+            RawKey::Trigger { pressed: true, .. } if !self.is_down => {
                 self.is_down = true;
                 self.used_in_chord = false;
                 self.pressed_at = Some(Instant::now());
@@ -71,7 +103,7 @@ impl Machine {
                     None
                 }
             }
-            RawKey::Trigger { pressed: false } if self.is_down => {
+            RawKey::Trigger { pressed: false, .. } if self.is_down => {
                 self.is_down = false;
                 if !self.active {
                     return None;
@@ -101,29 +133,57 @@ impl Machine {
     }
 }
 
+/// Uma máquina por ação, para segurar a tecla de edição não afetar o ditado.
+#[derive(Default)]
+struct Machines {
+    dictate: Machine,
+    edit: Machine,
+}
+
+impl Machines {
+    fn get(&mut self, action: Action) -> &mut Machine {
+        match action {
+            Action::Dictate => &mut self.dictate,
+            Action::Edit => &mut self.edit,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Hotkey {
-    machine: Arc<Mutex<Machine>>,
-    trigger: Arc<Mutex<Trigger>>,
+    machines: Arc<Mutex<Machines>>,
+    bindings: Arc<Mutex<Bindings>>,
 }
 
 impl Hotkey {
     /// Começa a escutar o teclado. `on_event` roda na thread do listener.
-    pub fn start(trigger: Trigger, on_event: impl Fn(HotkeyEvent) + Send + 'static) -> Self {
-        let hotkey = Self {
-            machine: Arc::default(),
-            trigger: Arc::new(Mutex::new(trigger)),
-        };
-        let machine = hotkey.machine.clone();
+    pub fn start(bindings: Bindings, on_event: impl Fn(Action, HotkeyEvent) + Send + 'static) -> Self {
+        let hotkey = Self { machines: Arc::default(), bindings: Arc::new(Mutex::new(bindings)) };
+        let machines = hotkey.machines.clone();
+        let current = hotkey.bindings.clone();
         let handle = move |key: RawKey| {
-            let event = machine.lock().unwrap().handle(key);
-            if let Some(event) = event {
-                on_event(event);
+            let bindings = *current.lock().unwrap();
+            let mut machines = machines.lock().unwrap();
+            let events: Vec<(Action, HotkeyEvent)> = match key {
+                RawKey::Trigger { trigger, .. } => bindings
+                    .action_for(trigger)
+                    .and_then(|action| Some((action, machines.get(action).handle(key)?)))
+                    .into_iter()
+                    .collect(),
+                // Esc e outras teclas valem para a ação que estiver ativa.
+                _ => [Action::Dictate, Action::Edit]
+                    .into_iter()
+                    .filter_map(|action| Some((action, machines.get(action).handle(key)?)))
+                    .collect(),
+            };
+            drop(machines);
+            for (action, event) in events {
+                on_event(action, event);
             }
         };
 
         #[cfg(target_os = "macos")]
-        macos::listen(hotkey.trigger.clone(), handle);
+        macos::listen(handle);
         #[cfg(not(target_os = "macos"))]
         {
             let _ = handle;
@@ -132,18 +192,26 @@ impl Hotkey {
         hotkey
     }
 
-    pub fn set_trigger(&self, trigger: Trigger) {
-        *self.trigger.lock().unwrap() = trigger;
+    pub fn set_bindings(&self, bindings: Bindings) {
+        *self.bindings.lock().unwrap() = bindings;
+        self.reset();
     }
 
     /// Volta ao estado ocioso quando o ditado termina por outro caminho (menu, erro).
     pub fn reset(&self) {
-        *self.machine.lock().unwrap() = Machine::default();
+        *self.machines.lock().unwrap() = Machines::default();
     }
 
     /// Ditado começou pelo menu: o próximo toque na tecla deve encerrar.
-    pub fn enter_hands_free(&self) {
-        *self.machine.lock().unwrap() = Machine { hands_free: true, active: true, ..Machine::default() };
+    pub fn enter_hands_free(&self, action: Action) {
+        *self.machines.lock().unwrap().get(action) =
+            Machine { hands_free: true, active: true, ..Machine::default() };
+    }
+
+    /// Se a gravação atual segue sem a tecla apertada (toque rápido ou menu).
+    pub fn is_hands_free(&self) -> bool {
+        let machines = self.machines.lock().unwrap();
+        machines.dictate.hands_free || machines.edit.hands_free
     }
 }
 
@@ -152,7 +220,7 @@ mod tests {
     use super::*;
 
     fn press(m: &mut Machine, pressed: bool) -> Option<HotkeyEvent> {
-        m.handle(RawKey::Trigger { pressed })
+        m.handle(RawKey::Trigger { trigger: Trigger::RightOption, pressed })
     }
 
     #[test]

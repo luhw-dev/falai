@@ -6,3 +6,11 @@ members = ["crates/falai-core", "src-tauri"]
 edition = "2024"
 version = "0.1.0"
 license = "MIT"
+
+# O `strip` do Xcode 27 corrompe dylibs de proc-macro de forma intermitente
+# ("mis-aligned LINKEDIT string pool"). O perfil debug, que não chama strip, nunca falhou.
+[profile.release]
+strip = false
+
+[profile.release.build-override]
+strip = false

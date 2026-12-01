@@ -7,66 +7,183 @@
 </head>
 <body>
   <header>
-    <h1>Falai</h1>
-    <p id="status" class="status"></p>
+    <div>
+      <h1>Falai</h1>
+      <p id="status" class="status"></p>
+    </div>
+    <nav id="tabs">
+      <button data-tab="general" class="active">Geral</button>
+      <button data-tab="models">Modelos</button>
+      <button data-tab="text">Texto</button>
+      <button data-tab="history">Histórico</button>
+    </nav>
   </header>
 
-  <section>
-    <h2>Permissões</h2>
-    <div class="group">
-      <div class="item" id="accessibility-row">
-        <div>
-          <div class="title">Acessibilidade</div>
-          <div class="detail">Para ouvir a tecla em qualquer app e colar o texto.</div>
+  <main id="general" class="tab active">
+    <section id="permissions">
+      <h2>Permissões</h2>
+      <div class="group">
+        <div class="item">
+          <div>
+            <div class="title">Acessibilidade</div>
+            <div class="detail">Para ouvir a tecla em qualquer app, ler a seleção e colar o texto.</div>
+          </div>
+          <span id="accessibility"></span>
         </div>
-        <span id="accessibility"></span>
-      </div>
-      <div class="item">
-        <div>
-          <div class="title">Microfone</div>
-          <div class="detail">O sistema pede na primeira gravação.</div>
+        <div class="item">
+          <div>
+            <div class="title">Microfone</div>
+            <div class="detail">O sistema pede na primeira gravação.</div>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <section>
-    <h2>Ditado</h2>
-    <div class="group">
-      <label class="item">
-        <span class="title">Tecla</span>
-        <select id="trigger">
-          <option value="rightOption">⌥ Option direito</option>
-          <option value="rightCommand">⌘ Command direito</option>
-          <option value="rightControl">⌃ Control direito</option>
-          <option value="function">fn / 🌐</option>
-        </select>
-      </label>
-      <label class="item">
-        <span class="title">Língua</span>
-        <select id="language"></select>
-      </label>
-      <label class="item">
-        <span class="title">Prévia ao vivo do texto</span>
-        <input type="checkbox" id="preview" class="switch">
-      </label>
-      <label class="item">
-        <span class="title">Sons de início e fim</span>
-        <input type="checkbox" id="sounds" class="switch">
-      </label>
-    </div>
-    <p class="hint">
-      Segure a tecla e fale; solte para colar. Um toque rápido grava sem segurar, e outro toque
-      encerra. Esc cancela. No Nemotron, "Detectar automaticamente" é o que mantém a pontuação em português.
-    </p>
-  </section>
+    <section>
+      <h2>Ditado</h2>
+      <div class="group">
+        <label class="item">
+          <span class="title">Tecla de ditado</span>
+          <select id="trigger" class="trigger-select"></select>
+        </label>
+        <label class="item">
+          <div>
+            <div class="title">Tecla de edição por voz</div>
+            <div class="detail">Com texto selecionado: fale o que mudar. Sem seleção: peça um texto novo. Usa a IA local.</div>
+          </div>
+          <select id="edit-trigger" class="trigger-select"></select>
+        </label>
+        <label class="item">
+          <span class="title">Microfone</span>
+          <select id="microphone"></select>
+        </label>
+        <label class="item">
+          <span class="title">Língua</span>
+          <select id="language"></select>
+        </label>
+        <label class="item">
+          <div>
+            <div class="title">Parar sozinho no silêncio</div>
+            <div class="detail">Só no modo mãos livres (toque rápido na tecla).</div>
+          </div>
+          <select id="auto-stop">
+            <option value="">Desligado</option>
+            <option value="3">Após 3 s</option>
+            <option value="5">Após 5 s</option>
+            <option value="8">Após 8 s</option>
+          </select>
+        </label>
+        <label class="item">
+          <span class="title">Prévia ao vivo do texto</span>
+          <input type="checkbox" id="preview" class="switch">
+        </label>
+        <label class="item">
+          <span class="title">Sons de início e fim</span>
+          <input type="checkbox" id="sounds" class="switch">
+        </label>
+        <label class="item">
+          <span class="title">Abrir junto com o sistema</span>
+          <input type="checkbox" id="autostart" class="switch">
+        </label>
+      </div>
+      <p class="hint">
+        Segure a tecla e fale; solte para colar. Um toque rápido grava sem segurar, e outro toque encerra. Esc cancela.
+      </p>
+    </section>
+  </main>
 
-  <section>
-    <h2>Modelos locais</h2>
-    <div class="group" id="models"></div>
+  <main id="models" class="tab">
+    <section>
+      <h2>Transcrição ao vivo</h2>
+      <div class="group" id="speech-models"></div>
+      <p class="hint">O modelo que transcreve enquanto você fala e mostra a prévia.</p>
+    </section>
+    <section>
+      <h2>Texto final</h2>
+      <div class="group">
+        <label class="item">
+          <div>
+            <div class="title">Refazer a transcrição no fim com</div>
+            <div class="detail">O Parakeet corrige palavras que o Nemotron erra ao vivo e sempre pontua.</div>
+          </div>
+          <select id="final-model"></select>
+        </label>
+      </div>
+    </section>
+    <section>
+      <h2>IA local</h2>
+      <div class="group" id="llm-models"></div>
+      <p class="hint">Usada na revisão do texto e na edição por voz.</p>
+    </section>
     <p class="error" id="download-error" hidden></p>
-    <p class="hint">Tudo roda no seu computador. O áudio nunca sai da máquina.</p>
-  </section>
+    <p class="hint">Tudo roda no seu computador. O áudio e o texto nunca saem da máquina.</p>
+  </main>
+
+  <main id="text" class="tab">
+    <section>
+      <h2>Revisão</h2>
+      <div class="group">
+        <label class="item">
+          <div>
+            <div class="title">Revisar com IA</div>
+            <div class="detail" id="revise-detail">Arruma pontuação, tira vícios de fala e autocorreções ("às duas, não, às três"). Adiciona ~1 s.</div>
+          </div>
+          <input type="checkbox" id="revise" class="switch">
+        </label>
+        <label class="item">
+          <div>
+            <div class="title">Comandos de voz</div>
+            <div class="detail">"nova linha", "novo parágrafo", "ponto final", "ponto de interrogação", "ponto de exclamação".</div>
+          </div>
+          <input type="checkbox" id="voice-commands" class="switch">
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Vocabulário</h2>
+      <div class="group">
+        <textarea id="vocabulary" rows="7" spellcheck="false" placeholder="Rust&#10;Tauri&#10;Irast => Rust&#10;filamente => Filament"></textarea>
+      </div>
+      <p class="hint">Um item por linha. Um termo sozinho fixa a grafia e ajuda o Whisper a ouvir certo; "errado => certo" troca o que o modelo costuma errar.</p>
+      <div class="group">
+        <label class="item">
+          <div>
+            <div class="title">Aprender com as minhas correções</div>
+            <div class="detail">Quando você corrige uma palavra no texto colado, o termo entra aqui. A troca "errado => certo" só entra se você corrigir a mesma coisa duas vezes.</div>
+          </div>
+          <input type="checkbox" id="learn" class="switch">
+        </label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Estilo por app</h2>
+      <div class="group" id="app-rules"></div>
+      <p class="hint">
+        Pelo nome do app em uso. Mensagens: sem ponto final. Código: sem ponto final e sem maiúscula automática.
+        Formal: só muda com a revisão por IA ligada.
+      </p>
+      <button class="secondary" id="add-rule">Adicionar app</button>
+    </section>
+  </main>
+
+  <main id="history" class="tab">
+    <section>
+      <div class="group">
+        <label class="item">
+          <span class="title">Guardar histórico</span>
+          <input type="checkbox" id="history-enabled" class="switch">
+        </label>
+      </div>
+    </section>
+    <section>
+      <input type="search" id="history-search" placeholder="Buscar no histórico">
+      <div class="group" id="history-list"></div>
+      <p class="hint" id="history-empty">Nada por aqui ainda.</p>
+      <button class="link" id="history-clear">Apagar todo o histórico</button>
+    </section>
+  </main>
 
   <script src="settings.js"></script>
 </body>

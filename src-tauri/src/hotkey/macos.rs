@@ -3,7 +3,6 @@
 //! Só olhamos `flagsChanged` e `keyDown` e nunca traduzimos teclas para texto: as APIs de
 //! layout (TSM) exigem a thread principal e derrubam o app se chamadas daqui.
 
-use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -14,6 +13,7 @@ use core_graphics::event::{
 };
 
 use super::{RawKey, Trigger};
+use crate::platform::SYNTHETIC_EVENT_TAG;
 
 const ESCAPE: i64 = 53;
 
@@ -35,7 +35,7 @@ fn flag(trigger: Trigger) -> CGEventFlags {
     }
 }
 
-pub fn listen(trigger: Arc<Mutex<Trigger>>, handle: impl Fn(RawKey) + Send + 'static) {
+pub fn listen(handle: impl Fn(RawKey) + Send + 'static) {
     thread::Builder::new()
         .name("falai-hotkey".into())
         .spawn(move || {
@@ -48,14 +48,17 @@ pub fn listen(trigger: Arc<Mutex<Trigger>>, handle: impl Fn(RawKey) + Send + 'st
                     CGEventTapOptions::ListenOnly,
                     vec![CGEventType::FlagsChanged, CGEventType::KeyDown],
                     |_, event_type, event| {
+                        if event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA) == SYNTHETIC_EVENT_TAG {
+                            return CallbackResult::Keep;
+                        }
                         let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
-                        let current = *trigger.lock().unwrap();
-                        match event_type {
-                            CGEventType::FlagsChanged if code == key_code(current) => {
-                                handle(RawKey::Trigger { pressed: event.get_flags().contains(flag(current)) });
+                        let trigger = Trigger::ALL.into_iter().find(|t| key_code(*t) == code);
+                        match (event_type, trigger) {
+                            (CGEventType::FlagsChanged, Some(trigger)) => {
+                                handle(RawKey::Trigger { trigger, pressed: event.get_flags().contains(flag(trigger)) });
                             }
-                            CGEventType::KeyDown if code == ESCAPE => handle(RawKey::Escape),
-                            CGEventType::KeyDown => handle(RawKey::Other),
+                            (CGEventType::KeyDown, _) if code == ESCAPE => handle(RawKey::Escape),
+                            (CGEventType::KeyDown, _) => handle(RawKey::Other),
                             _ => {}
                         }
                         CallbackResult::Keep

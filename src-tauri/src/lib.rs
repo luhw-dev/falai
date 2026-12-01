@@ -2,7 +2,9 @@
 //! (áudio e inferência) fica em `falai-core` e na thread de [`dictation`].
 
 mod dictation;
+mod history;
 mod hotkey;
+mod learning;
 mod platform;
 mod settings;
 mod windows;
@@ -22,8 +24,10 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Listener, Manager, RunEvent, State};
 
 use dictation::{Command, Phase, Shared, Status};
+use history::{Entry, History};
 use hotkey::{Hotkey, HotkeyEvent};
 use settings::{LANGUAGES, LanguageOption, Settings};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 struct AppState {
     shared: Shared,
@@ -56,13 +60,15 @@ struct StateView {
     status: Status,
     models: Vec<ModelView>,
     languages: &'static [LanguageOption],
+    microphones: Vec<String>,
     accessibility: bool,
+    autostart: bool,
     download_error: Option<String>,
     platform: &'static str,
 }
 
 #[tauri::command]
-fn get_state(state: State<'_, AppState>) -> StateView {
+fn get_state(state: State<'_, AppState>, app: AppHandle) -> StateView {
     let downloads = state.downloads.lock().unwrap();
     StateView {
         settings: state.shared.settings.read().unwrap().clone(),
@@ -76,7 +82,9 @@ fn get_state(state: State<'_, AppState>) -> StateView {
             })
             .collect(),
         languages: LANGUAGES,
+        microphones: falai_core::audio::input_devices(),
         accessibility: platform::has_accessibility(),
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
         download_error: state.download_error.lock().unwrap().clone(),
         platform: std::env::consts::OS,
     }
@@ -87,13 +95,18 @@ fn update_settings(new: Settings, state: State<'_, AppState>, app: AppHandle) ->
     let old = std::mem::replace(&mut *state.shared.settings.write().unwrap(), new.clone());
     new.save(&state.config_dir).map_err(|e| e.to_string())?;
 
-    if old.trigger != new.trigger {
+    if old.bindings() != new.bindings() {
         if let Some(hotkey) = &*state.shared.hotkey.lock().unwrap() {
-            hotkey.set_trigger(new.trigger);
+            hotkey.set_bindings(new.bindings());
         }
     }
     // A língua entra na configuração do Whisper, que só é lida ao carregar.
-    if old.model != new.model || old.whisper_language() != new.whisper_language() {
+    let reload = old.model != new.model
+        || old.final_model != new.final_model
+        || old.whisper_language() != new.whisper_language()
+        || old.llm_model != new.llm_model
+        || (new.revise && !old.revise);
+    if reload {
         state.send(Command::Reload);
     }
     let _ = app.emit("changed", ());
@@ -168,13 +181,51 @@ fn toggle_dictation(state: State<'_, AppState>) {
     state.send(Command::Toggle);
 }
 
+#[tauri::command]
+fn set_autostart(enabled: bool, app: AppHandle) -> Result<(), String> {
+    let launcher = app.autolaunch();
+    let result = if enabled { launcher.enable() } else { launcher.disable() };
+    result.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn history_list(query: String, state: State<'_, AppState>) -> Result<Vec<Entry>, String> {
+    match state.shared.history.as_ref() {
+        Some(history) => history.list(query.trim(), 200).map_err(|e| e.to_string()),
+        None => Ok(Vec::new()),
+    }
+}
+
+#[tauri::command]
+fn history_delete(id: i64, state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(history) = state.shared.history.as_ref() {
+        history.delete(id).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn history_clear(state: State<'_, AppState>) -> Result<(), String> {
+    if let Some(history) = state.shared.history.as_ref() {
+        history.clear().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn copy_text(text: String) -> Result<(), String> {
+    platform::copy_text(&text).map_err(|e| e.to_string())
+}
+
 fn status_label(status: &Status) -> String {
     match &status.phase {
         Phase::Recording => "Gravando…".into(),
         Phase::Transcribing => "Transcrevendo…".into(),
+        Phase::Revising => "Revisando…".into(),
         Phase::Loading => "Carregando modelo…".into(),
         Phase::Error(message) => message.clone(),
         Phase::Idle => match status.loaded_model.as_deref().and_then(models::find) {
+            Some(model) if status.standby => format!("Em espera · {}", model.name),
             Some(model) => format!("Pronto · {}", model.name),
             None => "Nenhum modelo pronto".into(),
         },
@@ -238,6 +289,7 @@ pub fn run() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             get_state,
             update_settings,
@@ -245,7 +297,12 @@ pub fn run() {
             cancel_download,
             delete_model,
             request_accessibility,
-            toggle_dictation
+            toggle_dictation,
+            set_autostart,
+            history_list,
+            history_delete,
+            history_clear,
+            copy_text
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -253,17 +310,31 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let config_dir = app.path().app_config_dir()?;
-            let models_dir = app.path().app_data_dir()?.join("models");
+            let data_dir = app.path().app_data_dir()?;
+            let models_dir = data_dir.join("models");
             std::fs::create_dir_all(&models_dir)?;
+            let vad_model = app.path().resolve("resources/silero_vad.onnx", tauri::path::BaseDirectory::Resource)?;
+            let history = History::open(&data_dir.join("history.sqlite3"))
+                .inspect_err(|e| log::error!("histórico indisponível: {e:#}"))
+                .ok();
             let settings = Settings::load(&config_dir);
             let model_ready = models::find(&settings.model).is_some_and(|m| models::is_downloaded(&models_dir, m));
 
             let shared = Shared {
                 app: handle.clone(),
                 settings: Arc::new(RwLock::new(settings.clone())),
-                status: Arc::new(Mutex::new(Status { phase: Phase::Idle, loaded_model: None, last_transcript: None })),
+                status: Arc::new(Mutex::new(Status {
+                    phase: Phase::Idle,
+                    loaded_model: None,
+                    standby: false,
+                    last_transcript: None,
+                })),
                 models_dir,
+                vad_model,
                 hotkey: Arc::default(),
+                history: Arc::new(history),
+                config_dir: config_dir.clone(),
+                learn_generation: Arc::default(),
             };
 
             // A bandeja e as janelas precisam existir antes da thread do ditado emitir estado.
@@ -281,10 +352,10 @@ pub fn run() {
             *app.state::<AppState>().commands.lock().unwrap() = commands.clone();
 
             let hotkey_commands = Mutex::new(commands);
-            let hotkey = Hotkey::start(settings.trigger, move |event| {
+            let hotkey = Hotkey::start(settings.bindings(), move |action, event| {
                 let command = match event {
-                    HotkeyEvent::Begin => Command::Begin,
-                    HotkeyEvent::End => Command::End,
+                    HotkeyEvent::Begin => Command::Begin(action),
+                    HotkeyEvent::End => Command::End(action),
                     HotkeyEvent::Cancel => Command::Cancel,
                 };
                 let _ = hotkey_commands.lock().unwrap().send(command);
@@ -299,10 +370,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Falai");
 
-    app.run(|_, event| {
+    app.run(|app, event| match event {
         // Fechar os Ajustes não encerra o app: ele vive na bandeja.
-        if let RunEvent::ExitRequested { code: None, api, .. } = event {
-            api.prevent_exit();
-        }
+        RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+        // Abrir o app de novo (Finder, Spotlight) com ele rodando mostra os Ajustes.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => windows::show_settings(app),
+        _ => {}
     });
 }

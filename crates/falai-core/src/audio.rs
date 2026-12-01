@@ -1,8 +1,8 @@
 //! Captura do microfone com cpal.
 //!
-//! O áudio sai mono, na taxa nativa do dispositivo; o sherpa-onnx reamostra para 16 kHz
-//! por conta própria. O `cpal::Stream` não é `Send` em todas as plataformas, então quem
-//! cria o `Recorder` deve mantê-lo na mesma thread até soltá-lo.
+//! O áudio sai mono, na taxa nativa do dispositivo; [`To16k`] converte para a taxa dos
+//! modelos. O `cpal::Stream` não é `Send` em todas as plataformas, então quem cria o
+//! `Recorder` deve mantê-lo na mesma thread até soltá-lo.
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -21,11 +21,25 @@ pub struct Chunk {
     pub level: f32,
 }
 
+/// Nomes dos microfones disponíveis, na ordem do sistema.
+pub fn input_devices() -> Vec<String> {
+    cpal::default_host()
+        .input_devices()
+        .map(|devices| devices.filter_map(|d| d.name().ok()).collect())
+        .unwrap_or_default()
+}
+
 impl Recorder {
-    /// Abre o microfone padrão. Soltar o `Recorder` fecha o microfone.
-    pub fn start() -> Result<(Self, Receiver<Chunk>)> {
-        let device = cpal::default_host()
-            .default_input_device()
+    /// Abre o microfone pelo nome, ou o padrão do sistema se `device` for `None` ou não
+    /// existir mais (um fone desconectado não deve impedir o ditado). Soltar o `Recorder`
+    /// fecha o microfone.
+    pub fn start(device: Option<&str>) -> Result<(Self, Receiver<Chunk>)> {
+        let host = cpal::default_host();
+        let chosen = device.and_then(|name| {
+            host.input_devices().ok()?.find(|d| d.name().is_ok_and(|n| n == name))
+        });
+        let device = chosen
+            .or_else(|| host.default_input_device())
             .context("nenhum microfone disponível")?;
         let config = device.default_input_config().context("microfone sem configuração de entrada")?;
         let sample_rate = config.sample_rate().0;
@@ -77,4 +91,26 @@ fn rms_level(samples: &[f32]) -> f32 {
     let mean_square = samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32;
     // RMS de fala fica em ~0.01...0.3; a raiz quarta espalha melhor na barra.
     (mean_square.sqrt().sqrt() * 1.6).min(1.0)
+}
+
+/// Converte da taxa do microfone para os 16 kHz dos modelos.
+pub struct To16k {
+    resampler: Option<sherpa_onnx::LinearResampler>,
+}
+
+impl To16k {
+    pub fn new(input_rate: u32) -> Self {
+        let output = crate::engine::SAMPLE_RATE;
+        let resampler = (input_rate != output)
+            .then(|| sherpa_onnx::LinearResampler::create(input_rate as i32, output as i32))
+            .flatten();
+        Self { resampler }
+    }
+
+    pub fn convert(&self, samples: &[f32]) -> Vec<f32> {
+        match &self.resampler {
+            Some(resampler) => resampler.resample(samples, false),
+            None => samples.to_vec(),
+        }
+    }
 }

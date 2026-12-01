@@ -1,21 +1,40 @@
 # Falai
 
-Ditado por voz 100% local, em Rust + Tauri. Segure uma tecla, fale, solte: o texto aparece onde o cursor estiver. O áudio nunca sai da máquina.
+Ditado por voz 100% local, em Rust + Tauri. Segure uma tecla, fale, solte: o texto aparece onde o cursor estiver. O áudio e o texto nunca saem da máquina.
+
+## O que faz
+
+- **Prévia ao vivo** com o Nemotron (streaming) e **texto final** refeito com o Whisper Large v3 Turbo na GPU, que erra bem menos em português (~1 s para 30 s de fala num M3 Pro).
+- **Detecção de fala (Silero VAD):** gravações sem fala não viram texto inventado, o silêncio das pontas é cortado, e no modo mãos livres o ditado pode parar sozinho depois de alguns segundos calado.
+- **Vocabulário próprio:** fixa a grafia de termos ("GitHub") e troca erros recorrentes ("Irast => Rust"). No Whisper os termos também entram como prompt, e ele passa a ouvir certo ("Work3" vira "worktree").
+- **Aprende com as correções:** depois de colar, acompanha o campo pela Acessibilidade por até 2 minutos; o que você corrigir vira termo do vocabulário, e a mesma correção duas vezes vira troca "errado => certo". Campos de senha nunca são lidos, e só os pares de palavras trocadas ficam guardados.
+- **Comandos de voz:** "nova linha", "novo parágrafo", "ponto final", "ponto de interrogação", "ponto de exclamação".
+- **Estilo por app:** sem ponto final em mensagens; sem ponto e sem maiúscula automática no terminal e no editor.
+- **Revisão por IA local** (Qwen3.5 via llama.cpp, opcional): pontuação, vícios de fala, autocorreções ("às duas, não, às três") e listas, sem responder ao que foi ditado.
+- **Edição por voz:** com texto selecionado, segure a tecla de edição e diga o que mudar ("deixa mais formal"); sem seleção, peça um texto novo.
+- **Histórico** pesquisável (SQLite local), escolha de microfone, abrir com o sistema e área de transferência preservada por completo ao colar.
+- Modelos soltos da memória depois de 10 minutos parado; voltam no próximo ditado.
 
 ## Motores
 
-Todos via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), que roda em macOS, Windows e Linux:
+Fala via [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), que roda em macOS, Windows e Linux:
 
-- **Nemotron 3.5 Streaming** (NVIDIA, padrão): streaming de verdade, o texto sai enquanto você fala. ~40 línguas.
-- **Parakeet v3**: offline e muito rápido. 25 línguas europeias.
+- **Nemotron 3.5 Streaming** (NVIDIA, padrão ao vivo): streaming de verdade. ~40 línguas.
+- **Parakeet v3**: offline e muito rápido, mas fraco em português do Brasil (escreve "facto", escorrega para o inglês no meio da frase).
 - **Whisper** (Large v3 Turbo, Small): cobre mais línguas, mais lento na CPU.
 
-No Nemotron, deixe a língua em "Detectar automaticamente": com `pt-BR` ele perde a pontuação, e `pt` sozinho é português de Portugal.
+Whisper na GPU via [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (`whisper-rs`, Metal no Mac): **padrão do texto final**. Beam search 5 (o greedy "resumia" a fala, trocando "tô" por "estou" e pulando "vamos lá", e custa o mesmo na GPU), sem silêncio extra no fim (era ele que fazia o Whisper inventar "Obrigado.") e o vocabulário como prompt no formato "Termos usados: a, b." (lista solta sem pontuação fazia o texto sair sem pontuação).
+
+No Nemotron, a língua "pt" usa o prompt de português que pontua. O locale `pt-BR` tira toda a pontuação, e a detecção automática às vezes confunde sotaque brasileiro com francês; por isso o padrão é "pt".
+
+IA via [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-cpp-2`, Metal no Mac): Qwen3.5 4B ou 2B em GGUF Q4_K_M.
+
+CoreML não acelerou os modelos de fala (a biblioteca pré-compilada cai na CPU), então eles rodam na CPU.
 
 ## Estrutura
 
-- `crates/falai-core`: áudio (cpal), motores, catálogo e download de modelos. Sem interface.
-- `src-tauri`: bandeja, tecla global, colar no cursor, janelas e comandos.
+- `crates/falai-core`: áudio (cpal), motores, VAD, pós-processamento, IA, catálogo e download de modelos. Sem interface.
+- `src-tauri`: bandeja, tecla global, colar no cursor, seleção, histórico, janelas e comandos.
 - `ui`: Ajustes e indicador flutuante (HTML/CSS/JS sem build).
 
 ## Desenvolvimento
@@ -23,19 +42,29 @@ No Nemotron, deixe a língua em "Detectar automaticamente": com `pt-BR` ele perd
 Requer Rust e `cargo install tauri-cli --version "^2"`.
 
 ```bash
-cargo test                                   # testes do núcleo e da lógica da tecla
-cargo run --release -p falai-core --example transcribe -- <pasta-modelos> nemotron-3.5-streaming audio.wav
+cargo test
+# fala: VAD e motor final opcionais, como o app faz
+FALAI_VAD=src-tauri/resources/silero_vad.onnx FALAI_FINAL=whisper-turbo-gpu \
+  cargo run --release -p falai-core --example transcribe -- <pasta-modelos> nemotron-3.5-streaming audio.wav pt
+# só o texto final, várias gravações, com vocabulário
+FALAI_PREVIEW=0 FALAI_FINAL=whisper-turbo-gpu FALAI_PROMPT="Termos usados: worktree, GitHub." \
+  cargo run --release -p falai-core --example transcribe -- <pasta-modelos> whisper-turbo-gpu a.wav b.wav pt
+# revisão e edição por IA com casos difíceis
+cargo run --release -p falai-core --example revise -- <pasta-modelos> qwen3.5-4b
 cd src-tauri && APPLE_SIGNING_IDENTITY=<SHA> cargo tauri build --bundles app
 ```
 
 Assine com um certificado "Apple Development" fixo: assim o macOS não pede Acessibilidade de novo a cada build.
 
-Se o build falhar com `mis-aligned LINKEDIT string pool` (bug intermitente do linker do Xcode 27), rode `cargo clean --release` e compile de novo.
+Para investigar uma transcrição, abra o app com `open --env FALAI_DEBUG_AUDIO=/tmp/falai-last.wav Falai.app`: cada gravação é salva ali (16 kHz) e o log mostra o trecho que o VAD considerou fala.
+
+O perfil release não usa `strip`: o do Xcode 27 corrompia dylibs de proc-macro de forma intermitente ("mis-aligned LINKEDIT string pool").
 
 ## Estado por plataforma
 
 | | macOS | Windows | Linux |
 |---|---|---|---|
-| Motores e áudio | ✓ | portável, não testado | portável, não testado |
+| Motores, áudio e IA | ✓ | portável, não testado | portável, não testado |
 | Tecla global | ✓ | falta | falta (Wayland limita) |
-| Colar no cursor | ✓ | falta (só copia) | falta (só copia) |
+| Colar, seleção, app em foco | ✓ | falta (só copia) | falta (só copia) |
+| Builds automáticos | falta | falta | falta |

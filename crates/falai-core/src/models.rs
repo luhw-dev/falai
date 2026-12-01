@@ -23,6 +23,10 @@ pub enum EngineKind {
     /// Transducer offline da NVIDIA (Parakeet).
     NemoTransducer,
     Whisper,
+    /// Whisper no whisper.cpp, na GPU (Metal no Mac). Aceita o vocabulário como prompt.
+    WhisperGpu,
+    /// Modelo de linguagem (GGUF) para revisão e edição de texto.
+    Llm,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -33,15 +37,32 @@ pub struct ModelInfo {
     pub summary: &'static str,
     pub size_mb: u32,
     pub engine: EngineKind,
+    /// Tarball no release do sherpa-onnx, ou URL completa de um `.gguf`.
     #[serde(skip)]
     pub archive: &'static str,
+}
+
+impl ModelInfo {
+    pub fn is_speech(&self) -> bool {
+        self.engine != EngineKind::Llm
+    }
+
+    /// Nome do arquivo na pasta do modelo, para modelos que são um arquivo só (baixados
+    /// direto, sem tarball).
+    pub fn single_file(&self) -> Option<&'static str> {
+        match self.engine {
+            EngineKind::Llm => Some(LLM_FILE),
+            EngineKind::WhisperGpu => Some(WHISPER_FILE),
+            _ => None,
+        }
+    }
 }
 
 pub const CATALOG: &[ModelInfo] = &[
     ModelInfo {
         id: "nemotron-3.5-streaming",
         name: "Nemotron 3.5 Streaming",
-        summary: "Texto ao vivo enquanto você fala. ~40 línguas, inclui pt-BR com pontuação.",
+        summary: "Texto ao vivo enquanto você fala. ~40 línguas, inclui português com pontuação.",
         size_mb: 453,
         engine: EngineKind::NemotronStreaming,
         archive: "sherpa-onnx-nemotron-3.5-asr-streaming-0.6b-560ms-int8-2026-06-11.tar.bz2",
@@ -53,6 +74,14 @@ pub const CATALOG: &[ModelInfo] = &[
         size_mb: 464,
         engine: EngineKind::NemoTransducer,
         archive: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2",
+    },
+    ModelInfo {
+        id: "whisper-turbo-gpu",
+        name: "Whisper Large v3 Turbo (GPU)",
+        summary: "O mais preciso em português. Roda na GPU e usa o seu vocabulário.",
+        size_mb: 1549,
+        engine: EngineKind::WhisperGpu,
+        archive: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
     },
     ModelInfo {
         id: "whisper-turbo",
@@ -70,7 +99,28 @@ pub const CATALOG: &[ModelInfo] = &[
         engine: EngineKind::Whisper,
         archive: "sherpa-onnx-whisper-small.tar.bz2",
     },
+    ModelInfo {
+        id: "qwen3.5-4b",
+        name: "Qwen3.5 4B",
+        summary: "Revisão e edição de texto. Bom equilíbrio entre qualidade e velocidade.",
+        size_mb: 2613,
+        engine: EngineKind::Llm,
+        archive: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_K_M.gguf",
+    },
+    ModelInfo {
+        id: "qwen3.5-2b",
+        name: "Qwen3.5 2B",
+        summary: "Revisão mais leve e rápida, para Macs com pouca memória.",
+        size_mb: 1221,
+        engine: EngineKind::Llm,
+        archive: "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_K_M.gguf",
+    },
 ];
+
+/// Arquivo do modelo de linguagem dentro da pasta do modelo.
+pub const LLM_FILE: &str = "model.gguf";
+/// Arquivo do Whisper (ggml) dentro da pasta do modelo.
+pub const WHISPER_FILE: &str = "model.bin";
 
 pub fn find(id: &str) -> Option<&'static ModelInfo> {
     CATALOG.iter().find(|m| m.id == id)
@@ -106,7 +156,11 @@ pub fn download(
     fs::create_dir_all(&staging)?;
 
     let result = (|| -> Result<()> {
-        let url = format!("{RELEASE_URL}/{}", model.archive);
+        let url = if model.archive.starts_with("https://") {
+            model.archive.to_string()
+        } else {
+            format!("{RELEASE_URL}/{}", model.archive)
+        };
         let response = reqwest::blocking::get(&url)
             .and_then(|r| r.error_for_status())
             .with_context(|| format!("baixando {url}"))?;
@@ -119,6 +173,12 @@ pub fn download(
             cancel: &cancel,
             on_progress: &mut progress,
         };
+        if let Some(name) = model.single_file() {
+            let mut reader = reader;
+            let mut file = fs::File::create(staging.join(name))?;
+            std::io::copy(&mut reader, &mut file)?;
+            return Ok(());
+        }
         let mut archive = tar::Archive::new(bzip2::read::BzDecoder::new(reader));
         for entry in archive.entries()? {
             let mut entry = entry?;

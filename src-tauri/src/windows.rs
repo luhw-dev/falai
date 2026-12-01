@@ -36,7 +36,7 @@ pub fn create_overlay(app: &AppHandle) -> tauri::Result<()> {
 pub fn sync_overlay(app: &AppHandle, phase: &Phase) {
     let Some(window) = app.get_webview_window(OVERLAY) else { return };
     match phase {
-        Phase::Recording | Phase::Transcribing | Phase::Error(_) => {
+        Phase::Recording | Phase::Transcribing | Phase::Revising | Phase::Error(_) => {
             if !window.is_visible().unwrap_or(false) {
                 position_overlay(app, &window);
                 let _ = window.show();
