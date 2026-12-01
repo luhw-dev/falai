@@ -312,7 +312,12 @@ impl Worker {
                     let samples = to16k.convert(&chunk.samples);
                     vad.push(&samples);
                     audio.extend_from_slice(&samples);
-                    if let Some(preview) = session.push(&samples, settings.preview) {
+                    if let Some(mut preview) = session.push(&samples, settings.preview) {
+                        // A prévia recebe os mesmos ajustes determinísticos do texto final.
+                        if settings.voice_commands {
+                            preview = postprocess::apply_voice_commands(&preview);
+                        }
+                        preview = postprocess::apply_vocabulary(&preview, &vocabulary);
                         let _ = shared.app.emit_to("overlay", "preview", preview);
                     }
                 }
@@ -379,7 +384,7 @@ impl Worker {
             Some(final_engine) => {
                 final_engine.value.transcribe(&audio[start..end], settings.language.as_deref(), &prompt)
             }
-            None => live_text,
+            None => live_text.clone(),
         };
         log::info!("transcrito em {:.2?}", started.elapsed());
 
@@ -432,6 +437,10 @@ impl Worker {
             shared.show_error("Sem permissão de Acessibilidade: o texto foi copiado.");
         } else if settings.learn && action == Action::Dictate {
             learning::watch(shared.clone(), text, generation);
+        }
+        if settings.learn && action == Action::Dictate && self.final_engine.is_some() {
+            let final_text = postprocess::apply_vocabulary(&raw, &vocabulary);
+            learning::learn_from_live(&shared, &live_text, &final_text, &postprocess::glossary(&vocabulary));
         }
         Ok(pending_reload)
     }

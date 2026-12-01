@@ -254,6 +254,17 @@ mod tests {
     }
 
     #[test]
+    fn learns_live_model_errors_from_final_text() {
+        // Prévia do Nemotron contra o texto final do Whisper (já com o vocabulário).
+        let live = "Amanhã eu vou abrir o broker f e revisar o código no GitHub";
+        let final_text = "Amanhã eu vou abrir o BrokerFy e revisar o código no GitHub.";
+        let found = corrections(live, final_text);
+        assert_eq!(found, vec![Correction { from: "broker f".into(), to: "BrokerFy".into() }]);
+        assert_eq!(learn_into("BrokerFy", &found[0], 1), None);
+        assert_eq!(learn_into("BrokerFy", &found[0], 2).as_deref(), Some("BrokerFy\nbroker f => BrokerFy"));
+    }
+
+    #[test]
     fn ignores_rewrites_and_style() {
         // Conteúdo trocado, não mal ouvido.
         assert!(pairs("a reunião é amanhã às duas", "a reunião é segunda às duas").is_empty());

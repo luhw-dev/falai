@@ -25,7 +25,11 @@ const MAX_FIELD_BYTES: usize = 100_000;
 pub fn watch(shared: Shared, pasted: String, generation: u64) {
     let spawned = thread::Builder::new().name("falai-learn".into()).spawn(move || {
         let Some(edited) = observe(&shared, &pasted, generation) else { return };
-        learn_from(&shared, &pasted, &edited);
+        let corrections = learn::corrections(&pasted, &edited);
+        if corrections.is_empty() {
+            log::info!("aprendizado: edição sem correção de palavra");
+        }
+        learn_from(&shared, corrections);
     });
     if let Err(error) = spawned {
         log::warn!("não consegui acompanhar a correção: {error}");
@@ -84,12 +88,20 @@ fn observe(shared: &Shared, pasted: &str, generation: u64) -> Option<String> {
     edited.map(str::to_string)
 }
 
-fn learn_from(shared: &Shared, pasted: &str, edited: &str) {
+/// Ensina a prévia ao vivo com o texto final: onde o Whisper escreveu um termo do
+/// vocabulário e o modelo ao vivo escreveu outra coisa ("broker f" -> "BrokerFy"), a
+/// troca é contada e, repetida, entra no vocabulário e passa a valer na prévia. Só
+/// pontos com termo do vocabulário: no resto o Whisper não é gabarito.
+pub fn learn_from_live(shared: &Shared, live: &str, final_text: &str, glossary: &[&str]) {
+    let corrections: Vec<_> = learn::corrections(live, final_text)
+        .into_iter()
+        .filter(|c| glossary.iter().any(|term| c.to.contains(term)))
+        .collect();
+    learn_from(shared, corrections);
+}
+
+fn learn_from(shared: &Shared, corrections: Vec<learn::Correction>) {
     let Some(history) = shared.history.as_ref() else { return };
-    let corrections = learn::corrections(pasted, edited);
-    if corrections.is_empty() {
-        log::info!("aprendizado: edição sem correção de palavra");
-    }
     for correction in corrections {
         let hits = match history.count_correction(&correction.from, &correction.to) {
             Ok(hits) => hits,
